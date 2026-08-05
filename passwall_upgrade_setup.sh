@@ -136,17 +136,8 @@ do_upgrade() {
   log "==== 升级结束，当前版本: $new ===="
 }
 
-components() {
-  for pkg in luci-app-passwall luci-i18n-passwall-zh-cn xray-core sing-box v2ray-geodata chinadns-ng hysteria naiveproxy tuic-client trojan-plus shadowsocks-rust v2ray-plugin; do
-    if opkg status "$pkg" 2>/dev/null | grep -q '^Status: install'; then
-      echo "$pkg|$(opkg info "$pkg" 2>/dev/null | grep -m1 '^Version' | awk '{print $2}')"
-    fi
-  done
-}
-
 case "${1:-upgrade}" in
   upgrade)     do_upgrade "$2" ;;
-  components)  components ;;
   backups)     backups ;;
   restore)     restore_backup "$2" ;;
   delete)      delete_backup "$2" ;;
@@ -226,11 +217,6 @@ function index_action()
 	local data = {}
 	data.running = run("test -f /tmp/passwall_upgrade_running && echo 1 || echo 0"):gsub("%s+$", "")
 	data.ver = run("opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}'"):gsub("%s+$", "")
-	data.comps = {}
-	for line in run("/usr/bin/passwall_upgrade.sh components 2>/dev/null"):gmatch("[^\n]+") do
-		local pkg, pver = line:match("([^|]+)|([^|]*)")
-		data.comps[#data.comps + 1] = { pkg = pkg, ver = pver }
-	end
 	data.hist = run("tail -n 10 /etc/passwall_upgrade_history 2>/dev/null")
 	data.logtail = run("tail -n 60 /tmp/passwall_upgrade.log 2>/dev/null")
 	data.mirror = run(". /etc/passwall_upgrade.conf 2>/dev/null; echo \"$MIRROR\""):gsub("%s+$", "")
@@ -352,18 +338,6 @@ window.setTimeout(function() {
 		<div class="pw-row">
 			<form method="post"><input type="hidden" name="do" value="clear" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定删除全部备份？此操作不可恢复%>')"><%:全部删除备份%></button></form>
 		</div>
-	</div>
-</fieldset>
-
-<fieldset class="cbi-section pw-card">
-	<legend><%:核心组件版本%></legend>
-	<div class="cbi-section-node">
-		<table class="table" width="100%">
-			<tr class="tr table-titles"><th class="th"><%:组件%></th><th class="th"><%:版本%></th></tr>
-			<% for _, c in ipairs(data.comps) do %>
-			<tr class="tr"><td class="td"><%= c.pkg %></td><td class="td"><%= c.ver %></td></tr>
-			<% end %>
-		</table>
 	</div>
 </fieldset>
 
