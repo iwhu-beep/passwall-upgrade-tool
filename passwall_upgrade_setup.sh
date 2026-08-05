@@ -261,6 +261,13 @@ window.setTimeout(function() {
 <% end %>
 //]]>
 </script>
+<style type="text/css">
+.pw-card { margin-bottom: 14px; }
+.pw-ver { font-size: 22px; font-weight: bold; margin: 4px 0; }
+.pw-msg { margin-bottom: 12px; }
+.pw-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.pw-pre { max-height: 300px; overflow: auto; white-space: pre-wrap; background: #f7f7f7; padding: 10px; border: 1px solid #ddd; border-radius: 3px; }
+</style>
 
 <h2><%:Passwall 升级工具%></h2>
 
@@ -268,71 +275,59 @@ window.setTimeout(function() {
 <div class="alert-message notice"><%= data.msg %></div>
 <% end %>
 
-<fieldset class="cbi-section">
-	<legend><%:当前版本%></legend>
+<fieldset class="cbi-section pw-card">
+	<legend><%:状态与升级%></legend>
 	<div class="cbi-section-node">
-		<p style="font-size:18px;font-weight:bold"><%= data.ver %></p>
-	</div>
-</fieldset>
-
-<fieldset class="cbi-section">
-	<legend><%:升级%></legend>
-	<div class="cbi-section-node">
+		<p class="pw-ver"><%= data.ver %></p>
 		<% if data.running == "1" then %>
-		<p><span class="label label-warning"><%:正在升级中，页面每 3 秒自动刷新…%></span></p>
+		<div class="pw-row"><span class="label label-warning"><%:正在升级中，页面每 3 秒自动刷新…%></span></div>
 		<% else %>
-		<form method="post" class="inline">
-			<input type="hidden" name="do" value="upgrade" />
-			<button type="submit" class="cbi-button cbi-button-apply"><%:立即升级到最新版%></button>
-		</form>
-		<form method="post" class="inline">
-			<input type="hidden" name="do" value="upgrade_ver" />
-			<input type="text" name="version" value="" placeholder="如 26.7.1" class="cbi-input-text" style="width:10em" />
-			<button type="submit" class="cbi-button cbi-button-apply"><%:安装指定版本%></button>
-		</form>
+		<div class="pw-row">
+			<form method="post" class="inline">
+				<input type="hidden" name="do" value="upgrade" />
+				<button type="submit" class="cbi-button cbi-button-apply"><%:立即升级到最新版%></button>
+			</form>
+			<form method="post" class="inline">
+				<input type="hidden" name="do" value="upgrade_ver" />
+				<input type="text" name="version" value="" placeholder="如 26.7.1" class="cbi-input-text" style="width:9em" />
+				<button type="submit" class="cbi-button cbi-button-apply"><%:安装指定版本%></button>
+			</form>
+		</div>
 		<% end %>
+		<div class="pw-row">
+			<form method="post" class="inline"><input type="hidden" name="do" value="restart" /><button type="submit" class="cbi-button cbi-button-apply"><%:重启%></button></form>
+			<form method="post" class="inline"><input type="hidden" name="do" value="start" /><button type="submit" class="cbi-button cbi-button-apply"><%:启动%></button></form>
+			<form method="post" class="inline"><input type="hidden" name="do" value="stop" /><button type="submit" class="cbi-button cbi-button-reset"><%:停止%></button></form>
+		</div>
 	</div>
 </fieldset>
 
-<fieldset class="cbi-section">
-	<legend><%:镜像源%></legend>
+<fieldset class="cbi-section pw-card">
+	<legend><%:设置%></legend>
 	<div class="cbi-section-node">
-		<form method="post">
-			<input type="hidden" name="do" value="mirror" />
-			<select name="mirror" class="cbi-input-select">
-				<option value="" <% if data.mirror == "" then %>selected<% end %>><%:直连（失败自动切换镜像）%></option>
-				<option value="https://ghfast.top/" <% if data.mirror == "https://ghfast.top/" then %>selected<% end %>>ghfast.top</option>
-				<option value="https://ghproxy.net/" <% if data.mirror == "https://ghproxy.net/" then %>selected<% end %>>ghproxy.net</option>
-				<option value="https://gh-proxy.com/" <% if data.mirror == "https://gh-proxy.com/" then %>selected<% end %>>gh-proxy.com</option>
-			</select>
-			<button type="submit" class="cbi-button cbi-button-apply"><%:保存镜像%></button>
-		</form>
+		<div class="pw-row">
+			<form method="post">
+				<input type="hidden" name="do" value="mirror" />
+				<select name="mirror" class="cbi-input-select">
+					<option value="" <% if data.mirror == "" then %>selected<% end %>><%:直连（失败自动切换镜像）%></option>
+					<option value="https://ghfast.top/" <% if data.mirror == "https://ghfast.top/" then %>selected<% end %>>ghfast.top</option>
+					<option value="https://ghproxy.net/" <% if data.mirror == "https://ghproxy.net/" then %>selected<% end %>>ghproxy.net</option>
+					<option value="https://gh-proxy.com/" <% if data.mirror == "https://gh-proxy.com/" then %>selected<% end %>>gh-proxy.com</option>
+				</select>
+				<button type="submit" class="cbi-button cbi-button-apply"><%:保存镜像%></button>
+			</form>
+			<form method="post">
+				<input type="hidden" name="do" value="cron" />
+				<input type="hidden" name="cron" value="<% if data.cronon == "1" then %>off<% else %>on<% end %>" />
+				<button type="submit" class="cbi-button cbi-button-action">
+					<% if data.cronon == "1" then %><%:关闭自动升级（每天凌晨 4 点）%><% else %><%:开启自动升级（每天凌晨 4 点）%><% end %>
+				</button>
+			</form>
+		</div>
 	</div>
 </fieldset>
 
-<fieldset class="cbi-section">
-	<legend><%:自动升级%></legend>
-	<div class="cbi-section-node">
-		<form method="post">
-			<input type="hidden" name="do" value="cron" />
-			<input type="hidden" name="cron" value="<% if data.cronon == "1" then %>off<% else %>on<% end %>" />
-			<button type="submit" class="cbi-button cbi-button-action">
-				<% if data.cronon == "1" then %><%:关闭自动升级（当前：每天凌晨 4 点）%><% else %><%:开启自动升级（每天凌晨 4 点）%><% end %>
-			</button>
-		</form>
-	</div>
-</fieldset>
-
-<fieldset class="cbi-section">
-	<legend><%:服务控制%></legend>
-	<div class="cbi-section-node">
-		<form method="post" class="inline"><input type="hidden" name="do" value="restart" /><button type="submit" class="cbi-button cbi-button-apply"><%:重启%></button></form>
-		<form method="post" class="inline"><input type="hidden" name="do" value="start" /><button type="submit" class="cbi-button cbi-button-apply"><%:启动%></button></form>
-		<form method="post" class="inline"><input type="hidden" name="do" value="stop" /><button type="submit" class="cbi-button cbi-button-reset"><%:停止%></button></form>
-	</div>
-</fieldset>
-
-<fieldset class="cbi-section">
+<fieldset class="cbi-section pw-card">
 	<legend><%:配置备份%></legend>
 	<div class="cbi-section-node">
 		<% if #data.bks == 0 then %>
@@ -354,11 +349,13 @@ window.setTimeout(function() {
 			<% end %>
 		</table>
 		<% end %>
-		<form method="post"><input type="hidden" name="do" value="clear" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定删除全部备份？此操作不可恢复%>')"><%:全部删除备份%></button></form>
+		<div class="pw-row">
+			<form method="post"><input type="hidden" name="do" value="clear" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定删除全部备份？此操作不可恢复%>')"><%:全部删除备份%></button></form>
+		</div>
 	</div>
 </fieldset>
 
-<fieldset class="cbi-section">
+<fieldset class="cbi-section pw-card">
 	<legend><%:核心组件版本%></legend>
 	<div class="cbi-section-node">
 		<table class="table" width="100%">
@@ -370,18 +367,24 @@ window.setTimeout(function() {
 	</div>
 </fieldset>
 
-<fieldset class="cbi-section">
+<fieldset class="cbi-section pw-card">
 	<legend><%:升级历史%></legend>
 	<div class="cbi-section-node">
-		<pre><%= data.hist %></pre>
-		<form method="post"><input type="hidden" name="do" value="clearhist" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定清空升级历史？%>')"><%:清空升级历史%></button></form>
+		<% if data.hist and data.hist ~= "" then %>
+		<pre class="pw-pre"><%= data.hist %></pre>
+		<% else %>
+		<p><%:暂无升级记录%></p>
+		<% end %>
+		<div class="pw-row">
+			<form method="post"><input type="hidden" name="do" value="clearhist" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定清空升级历史？%>')"><%:清空升级历史%></button></form>
+		</div>
 	</div>
 </fieldset>
 
-<fieldset class="cbi-section">
+<fieldset class="cbi-section pw-card">
 	<legend><%:升级日志%></legend>
 	<div class="cbi-section-node">
-		<pre><%= data.logtail %></pre>
+		<pre class="pw-pre"><%= data.logtail %></pre>
 	</div>
 </fieldset>
 
