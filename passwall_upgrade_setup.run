@@ -33,12 +33,12 @@ dl() {
   local tag="$1" name="$2" out="$3"
   local url="https://github.com/Openwrt-Passwall/openwrt-passwall/releases/download/$tag/$name"
   if [ -n "$MIRROR" ]; then
-    curl -L --connect-timeout 15 -o "$out" "$MIRROR$url" 2>>"$LOG"
+    curl -sL --connect-timeout 15 -o "$out" "$MIRROR$url" 2>>"$LOG"
   else
-    if ! curl -L --connect-timeout 15 -o "$out" "$url" 2>>"$LOG"; then
+    if ! curl -sL --connect-timeout 15 -o "$out" "$url" 2>>"$LOG"; then
       log "-- 直连失败，尝试镜像 --"
       for m in "https://ghfast.top/" "https://ghproxy.net/" "https://gh-proxy.com/"; do
-        curl -L --connect-timeout 15 -o "$out" "$m$url" 2>>"$LOG" && break
+        curl -sL --connect-timeout 15 -o "$out" "$m$url" 2>>"$LOG" && break
       done
     fi
   fi
@@ -83,9 +83,12 @@ do_upgrade() {
   log "-- 下载 luci-i18n-passwall-zh-cn_${tagmain}_all.ipk --"
   dl "$tag" "22.03-_luci-i18n-passwall-zh-cn_${tagmain}_all.ipk" /tmp/luci-i18n-passwall-zh-cn.ipk
 
-  MAGIC=$(dd if=/tmp/luci-app-passwall.ipk bs=1 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')
-  if [ "$(echo "$MAGIC" | cut -c1-4)" != "1f8b" ]; then
-    log "下载的文件无效（可能该版本不存在），已中止安装"
+  if [ ! -s /tmp/luci-app-passwall.ipk ]; then
+    log "下载失败（文件为空），可能该版本不存在，已中止安装"
+    exit 1
+  fi
+  if grep -a -q 'Not Found\|404: Not Found\|<html' /tmp/luci-app-passwall.ipk 2>/dev/null; then
+    log "下载到的是错误页面（可能该版本不存在），已中止安装"
     exit 1
   fi
 
@@ -161,7 +164,7 @@ function index_action()
 	local ver = run("opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}'")
 	local comps = run("/usr/bin/passwall_upgrade.sh components 2>/dev/null")
 	local hist = run("tail -n 10 /etc/passwall_upgrade_history 2>/dev/null")
-	local logtail = run("tail -n 30 /tmp/passwall_upgrade.log 2>/dev/null")
+	local logtail = run("tail -n 60 /tmp/passwall_upgrade.log 2>/dev/null")
 	local mirror = run(". /etc/passwall_upgrade.conf 2>/dev/null; echo \"$MIRROR\""):gsub("%s+$", "")
 	local cronon = run("grep -q 'passwall_upgrade.sh' /etc/crontabs/root 2>/dev/null && echo 1 || echo 0"):gsub("%s+$", "")
 
