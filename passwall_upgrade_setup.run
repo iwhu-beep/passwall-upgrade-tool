@@ -94,7 +94,7 @@ versions() {
 }
 
 do_upgrade() {
-  local target="$1" tag tagmain cur old new
+  local target="$1" tag tagmain cur old new tries
   touch "$MARK"
   trap 'rm -f "$MARK"' EXIT
   : > "$LOG"
@@ -134,7 +134,16 @@ do_upgrade() {
   fi
 
   old=$(opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}')
-  opkg install --force-reinstall /tmp/luci-app-passwall.ipk /tmp/luci-i18n-passwall-zh-cn.ipk >> "$LOG" 2>&1
+  tries=0
+  while ! opkg install --force-reinstall /tmp/luci-app-passwall.ipk /tmp/luci-i18n-passwall-zh-cn.ipk >> "$LOG" 2>&1; do
+    tries=$((tries+1))
+    if [ "$tries" -ge 5 ]; then
+      log "-- opkg 安装失败（锁被占用），已中止 --"
+      exit 1
+    fi
+    log "-- opkg 锁被占用，等待 10 秒重试($tries/5) --"
+    sleep 10
+  done
   /etc/init.d/passwall restart >> "$LOG" 2>&1
   new=$(opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}')
   echo "$(date '+%F %T') | $old -> $new | 目标: $tag" >> "$HIST"
