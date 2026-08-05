@@ -242,7 +242,7 @@ function index_action()
 	end
 	data.msg = msg
 
-	tpl.render("passwall_up/index", data)
+	tpl.render("passwall_up/index", { data = data })
 end
 LUA
 echo "[OK] LuCI 控制器已创建"
