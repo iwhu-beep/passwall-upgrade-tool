@@ -83,7 +83,8 @@ do_upgrade() {
   log "-- 下载 luci-i18n-passwall-zh-cn_${tagmain}_all.ipk --"
   dl "$tag" "22.03-_luci-i18n-passwall-zh-cn_${tagmain}_all.ipk" /tmp/luci-i18n-passwall-zh-cn.ipk
 
-  if [ "$(dd if=/tmp/luci-app-passwall.ipk bs=1 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')" != "1f8b" ]; then
+  MAGIC=$(dd if=/tmp/luci-app-passwall.ipk bs=1 count=2 2>/dev/null | od -An -tx1 | tr -d ' \n')
+  if [ "$(echo "$MAGIC" | cut -c1-4)" != "1f8b" ]; then
     log "下载的文件无效（可能该版本不存在），已中止安装"
     exit 1
   fi
