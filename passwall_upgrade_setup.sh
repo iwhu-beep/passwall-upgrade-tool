@@ -1,7 +1,7 @@
 #!/bin/sh
-# Passwall 升级工具增强版 - 一键安装脚本
+# Passwall 升级工具增强版 - 一键安装脚本（LuCI 框架内嵌版）
 # 用法：打开 LuCI 的 TTYD 终端（或 SSH），把本文件全部内容复制粘贴进去回车执行一次即可
-# 功能：升级到最新版 / 安装指定版本 / 镜像源切换 / 自动升级开关 / 服务控制 / 组件版本一览 / 升级历史 / 升级前自动备份
+# 功能：升级到最新版 / 安装指定版本 / 镜像源切换 / 自动升级开关 / 服务控制 / 组件版本一览 / 升级历史 / 配置备份管理
 
 # 0. 移除无效的 SourceForge 软件源
 sed -i '/passwall_luci/d' /etc/opkg/customfeeds.conf 2>/dev/null
@@ -161,7 +161,7 @@ echo "[OK] 主脚本已创建"
 touch /etc/passwall_upgrade_history
 echo "[OK] 历史记录文件已创建"
 
-# 2. LuCI 页面（服务 -> Passwall 升级）
+# 2. LuCI 控制器（服务 -> Passwall 升级）
 mkdir -p /usr/lib/lua/luci/controller
 cat > /usr/lib/lua/luci/controller/passwall_up.lua << 'LUA'
 module("luci.controller.passwall_up", package.seeall)
@@ -173,6 +173,7 @@ end
 function index_action()
 	local http = require "luci.http"
 	local util = require "luci.util"
+	local tpl = require "luci.template"
 	local function run(cmd) return util.exec(cmd) or "" end
 	local msg = ""
 
@@ -185,20 +186,26 @@ function index_action()
 		end
 	elseif http.formvalue("do") == "restart" then
 		run("/etc/init.d/passwall restart >/tmp/pw_svc.log 2>&1")
+		msg = "已重启 Passwall"
 	elseif http.formvalue("do") == "stop" then
 		run("/etc/init.d/passwall stop >/tmp/pw_svc.log 2>&1")
+		msg = "已停止 Passwall"
 	elseif http.formvalue("do") == "start" then
 		run("/etc/init.d/passwall start >/tmp/pw_svc.log 2>&1")
+		msg = "已启动 Passwall"
 	elseif http.formvalue("do") == "mirror" then
 		local m = http.formvalue("mirror") or ""
 		if m == "" or m:find("^https://") == 1 then
 			run("echo 'MIRROR=" .. m .. "' > /etc/passwall_upgrade.conf")
+			msg = "镜像源已切换"
 		end
 	elseif http.formvalue("do") == "cron" then
 		if http.formvalue("cron") == "on" then
 			run("grep -q 'passwall_upgrade.sh' /etc/crontabs/root 2>/dev/null || echo '0 4 * * * /usr/bin/passwall_upgrade.sh upgrade' >> /etc/crontabs/root")
+			msg = "自动升级已开启（每天凌晨 4 点）"
 		else
 			run("sed -i '/passwall_upgrade.sh/d' /etc/crontabs/root")
+			msg = "自动升级已关闭"
 		end
 	elseif http.formvalue("do") == "restore" then
 		local f = http.formvalue("file") or ""
@@ -216,102 +223,172 @@ function index_action()
 		msg = run("/usr/bin/passwall_upgrade.sh clearhist 2>&1")
 	end
 
-	local running = run("test -f /tmp/passwall_upgrade_running && echo 1 || echo 0"):gsub("%s+$", "")
-	local ver = run("opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}'")
-	local comps = run("/usr/bin/passwall_upgrade.sh components 2>/dev/null")
-	local hist = run("tail -n 10 /etc/passwall_upgrade_history 2>/dev/null")
-	local logtail = run("tail -n 60 /tmp/passwall_upgrade.log 2>/dev/null")
-	local mirror = run(". /etc/passwall_upgrade.conf 2>/dev/null; echo \"$MIRROR\""):gsub("%s+$", "")
-	local cronon = run("grep -q 'passwall_upgrade.sh' /etc/crontabs/root 2>/dev/null && echo 1 || echo 0"):gsub("%s+$", "")
-	local bks = run("/usr/bin/passwall_upgrade.sh backups 2>/dev/null")
-	local brow = ""
-	for line in bks:gmatch("[^\n]+") do
-		local bn, bs = line:match("([^|]+)|([^|]*)")
-		brow = brow .. "<tr><td>" .. bn .. "</td><td>" .. (bs or "") .. "</td>"
-		brow = brow .. "<td><form method='post' style='display:inline'><input type='hidden' name='do' value='restore'><input type='hidden' name='file' value='" .. bn .. "'><button type='submit'>恢复</button></form>"
-		brow = brow .. "<form method='post' style='display:inline'><input type='hidden' name='do' value='delete'><input type='hidden' name='file' value='" .. bn .. "'><button type='submit' style='color:#c00'>删除</button></form></td></tr>"
-	end
-
-	local rows = ""
-	for line in comps:gmatch("[^\n]+") do
+	local data = {}
+	data.running = run("test -f /tmp/passwall_upgrade_running && echo 1 || echo 0"):gsub("%s+$", "")
+	data.ver = run("opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}'"):gsub("%s+$", "")
+	data.comps = {}
+	for line in run("/usr/bin/passwall_upgrade.sh components 2>/dev/null"):gmatch("[^\n]+") do
 		local pkg, pver = line:match("([^|]+)|([^|]*)")
-		rows = rows .. "<tr><td>" .. pkg .. "</td><td>" .. (pver or "") .. "</td></tr>"
+		data.comps[#data.comps + 1] = { pkg = pkg, ver = pver }
 	end
-
-	local refresh = ""
-	if running == "1" then
-		local uri = http.getenv("REQUEST_URI") or ""
-		if uri ~= "" then
-			local sep = uri:find("?") and "&" or "?"
-			refresh = "<meta http-equiv='refresh' content='3;url=" .. uri .. sep .. "t=" .. os.time() .. "'>"
-		else
-			refresh = "<meta http-equiv='refresh' content='3'>"
-		end
+	data.hist = run("tail -n 10 /etc/passwall_upgrade_history 2>/dev/null")
+	data.logtail = run("tail -n 60 /tmp/passwall_upgrade.log 2>/dev/null")
+	data.mirror = run(". /etc/passwall_upgrade.conf 2>/dev/null; echo \"$MIRROR\""):gsub("%s+$", "")
+	data.cronon = run("grep -q 'passwall_upgrade.sh' /etc/crontabs/root 2>/dev/null && echo 1 || echo 0"):gsub("%s+$", "")
+	data.bks = {}
+	for line in run("/usr/bin/passwall_upgrade.sh backups 2>/dev/null"):gmatch("[^\n]+") do
+		local bn, bs = line:match("([^|]+)|([^|]*)")
+		data.bks[#data.bks + 1] = { name = bn, size = bs }
 	end
+	data.msg = msg
 
-	local function sel(v, o)
-		if v == o then return " selected" else return "" end
-	end
-
-	http.header("Content-Type", "text/html; charset=utf-8")
-	http.header("Cache-Control", "no-store, no-cache, must-revalidate")
-	http.header("Pragma", "no-cache")
-	http.write_header()
-	http.write("<html><head><meta charset='utf-8'>" .. refresh .. "<title>Passwall 升级</title>")
-	http.write("<style>body{font-family:sans-serif;max-width:900px;margin:0 auto;padding:16px}button,input,select{font-size:15px;padding:8px 14px;margin:2px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}pre{background:#f5f5f5;padding:10px;overflow:auto;white-space:pre-wrap}</style></head><body>")
-	http.write("<h2>Passwall 升级工具</h2>")
-	if msg ~= "" then
-		http.write("<p style='background:#e8f5e9;padding:8px'>" .. msg .. "</p>")
-	end
-	http.write("<h3>当前版本：<b>" .. ver .. "</b></h3>")
-
-	http.write("<h4>升级</h4>")
-	if running == "1" then
-		http.write("<p style='color:orange'>正在升级中，本页每 3 秒自动刷新…</p>")
-	else
-		http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='upgrade'><button type='submit'>立即升级到最新版</button></form>")
-		http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='upgrade_ver'><input type='text' name='version' placeholder='如 26.7.1' pattern='[0-9.\\-]+'><button type='submit'>安装指定版本</button></form>")
-	end
-
-	http.write("<h4>镜像源</h4>")
-	http.write("<form method='post'><input type='hidden' name='do' value='mirror'><select name='mirror'>")
-	http.write("<option value=''" .. sel(mirror, "") .. ">直连（下载失败会自动切换镜像）</option>")
-	http.write("<option value='https://ghfast.top/'" .. sel(mirror, "https://ghfast.top/") .. ">ghfast.top</option>")
-	http.write("<option value='https://ghproxy.net/'" .. sel(mirror, "https://ghproxy.net/") .. ">ghproxy.net</option>")
-	http.write("<option value='https://gh-proxy.com/'" .. sel(mirror, "https://gh-proxy.com/") .. ">gh-proxy.com</option>")
-	http.write("</select><button type='submit'>保存镜像</button></form>")
-
-	http.write("<h4>自动升级</h4>")
-	http.write("<form method='post'><input type='hidden' name='do' value='cron'><input type='hidden' name='cron' value='" .. (cronon == "1" and "off" or "on") .. "'><button type='submit'>" .. (cronon == "1" and "关闭自动升级（当前：每天凌晨 4 点）" or "开启自动升级（每天凌晨 4 点）") .. "</button></form>")
-
-	http.write("<h4>服务控制</h4>")
-	http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='restart'><button type='submit'>重启 Passwall</button></form>")
-	http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='start'><button type='submit'>启动</button></form>")
-	http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='stop'><button type='submit'>停止</button></form>")
-
-	http.write("<h4>配置备份</h4>")
-	if brow == "" then
-		http.write("<p>暂无备份。升级前会自动备份配置到 /etc/passwall_backup/</p>")
-	else
-		http.write("<table><tr><th>备份文件</th><th>大小</th><th>操作</th></tr>" .. brow .. "</table>")
-	end
-	http.write("<form method='post'><input type='hidden' name='do' value='clear'><button type='submit' style='color:#c00' onclick='return confirm(\"确定删除全部备份？此操作不可恢复\")'>全部删除备份</button></form>")
-
-	http.write("<h4>核心组件版本</h4>")
-	http.write("<table><tr><th>组件</th><th>版本</th></tr>" .. rows .. "</table>")
-
-	http.write("<h4>升级历史</h4>")
-	http.write("<pre>" .. hist .. "</pre>")
-	http.write("<form method='post'><input type='hidden' name='do' value='clearhist'><button type='submit' style='color:#c00' onclick='return confirm(\"确定清空升级历史？\")'>清空升级历史</button></form>")
-
-	http.write("<h4>升级日志</h4>")
-	http.write("<pre>" .. logtail .. "</pre>")
-
-	http.write("</body></html>")
+	tpl.render("passwall_up/index", data)
 end
 LUA
-echo "[OK] LuCI 页面已创建"
+echo "[OK] LuCI 控制器已创建"
 
-# 3. 刷新 LuCI
+# 3. LuCI 视图（页面在框架内显示，带主题样式）
+mkdir -p /usr/lib/lua/luci/view/passwall_up
+cat > /usr/lib/lua/luci/view/passwall_up/index.htm << 'VIEW'
+<%+header%>
+<script type="text/javascript">
+//<![CDATA[
+<% if data.running == "1" then %>
+window.setTimeout(function() {
+	var u = location.pathname + "?t=" + Date.now();
+	location.href = u;
+}, 3000);
+<% end %>
+//]]>
+</script>
+
+<h2><%:Passwall 升级工具%></h2>
+
+<% if data.msg and data.msg ~= "" then %>
+<div class="alert-message notice"><%= data.msg %></div>
+<% end %>
+
+<fieldset class="cbi-section">
+	<legend><%:当前版本%></legend>
+	<div class="cbi-section-node">
+		<p style="font-size:18px;font-weight:bold"><%= data.ver %></p>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:升级%></legend>
+	<div class="cbi-section-node">
+		<% if data.running == "1" then %>
+		<p><span class="label label-warning"><%:正在升级中，页面每 3 秒自动刷新…%></span></p>
+		<% else %>
+		<form method="post" class="inline">
+			<input type="hidden" name="do" value="upgrade" />
+			<button type="submit" class="cbi-button cbi-button-apply"><%:立即升级到最新版%></button>
+		</form>
+		<form method="post" class="inline">
+			<input type="hidden" name="do" value="upgrade_ver" />
+			<input type="text" name="version" value="" placeholder="如 26.7.1" class="cbi-input-text" style="width:10em" />
+			<button type="submit" class="cbi-button cbi-button-apply"><%:安装指定版本%></button>
+		</form>
+		<% end %>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:镜像源%></legend>
+	<div class="cbi-section-node">
+		<form method="post">
+			<input type="hidden" name="do" value="mirror" />
+			<select name="mirror" class="cbi-input-select">
+				<option value="" <% if data.mirror == "" then %>selected<% end %>><%:直连（失败自动切换镜像）%></option>
+				<option value="https://ghfast.top/" <% if data.mirror == "https://ghfast.top/" then %>selected<% end %>>ghfast.top</option>
+				<option value="https://ghproxy.net/" <% if data.mirror == "https://ghproxy.net/" then %>selected<% end %>>ghproxy.net</option>
+				<option value="https://gh-proxy.com/" <% if data.mirror == "https://gh-proxy.com/" then %>selected<% end %>>gh-proxy.com</option>
+			</select>
+			<button type="submit" class="cbi-button cbi-button-apply"><%:保存镜像%></button>
+		</form>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:自动升级%></legend>
+	<div class="cbi-section-node">
+		<form method="post">
+			<input type="hidden" name="do" value="cron" />
+			<input type="hidden" name="cron" value="<% if data.cronon == "1" then %>off<% else %>on<% end %>" />
+			<button type="submit" class="cbi-button cbi-button-action">
+				<% if data.cronon == "1" then %><%:关闭自动升级（当前：每天凌晨 4 点）%><% else %><%:开启自动升级（每天凌晨 4 点）%><% end %>
+			</button>
+		</form>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:服务控制%></legend>
+	<div class="cbi-section-node">
+		<form method="post" class="inline"><input type="hidden" name="do" value="restart" /><button type="submit" class="cbi-button cbi-button-apply"><%:重启%></button></form>
+		<form method="post" class="inline"><input type="hidden" name="do" value="start" /><button type="submit" class="cbi-button cbi-button-apply"><%:启动%></button></form>
+		<form method="post" class="inline"><input type="hidden" name="do" value="stop" /><button type="submit" class="cbi-button cbi-button-reset"><%:停止%></button></form>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:配置备份%></legend>
+	<div class="cbi-section-node">
+		<% if #data.bks == 0 then %>
+		<p><%:暂无备份。升级前会自动备份配置到 /etc/passwall_backup/%></p>
+		<% else %>
+		<table class="table" width="100%">
+			<tr class="tr table-titles">
+				<th class="th"><%:备份文件%></th><th class="th"><%:大小%></th><th class="th"><%:操作%></th>
+			</tr>
+			<% for _, b in ipairs(data.bks) do %>
+			<tr class="tr">
+				<td class="td"><%= b.name %></td>
+				<td class="td"><%= b.size %></td>
+				<td class="td">
+					<form method="post" class="inline"><input type="hidden" name="do" value="restore" /><input type="hidden" name="file" value="<%= b.name %>" /><button type="submit" class="cbi-button cbi-button-apply"><%:恢复%></button></form>
+					<form method="post" class="inline"><input type="hidden" name="do" value="delete" /><input type="hidden" name="file" value="<%= b.name %>" /><button type="submit" class="cbi-button cbi-button-reset"><%:删除%></button></form>
+				</td>
+			</tr>
+			<% end %>
+		</table>
+		<% end %>
+		<form method="post"><input type="hidden" name="do" value="clear" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定删除全部备份？此操作不可恢复%>')"><%:全部删除备份%></button></form>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:核心组件版本%></legend>
+	<div class="cbi-section-node">
+		<table class="table" width="100%">
+			<tr class="tr table-titles"><th class="th"><%:组件%></th><th class="th"><%:版本%></th></tr>
+			<% for _, c in ipairs(data.comps) do %>
+			<tr class="tr"><td class="td"><%= c.pkg %></td><td class="td"><%= c.ver %></td></tr>
+			<% end %>
+		</table>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:升级历史%></legend>
+	<div class="cbi-section-node">
+		<pre><%= data.hist %></pre>
+		<form method="post"><input type="hidden" name="do" value="clearhist" /><button type="submit" class="cbi-button cbi-button-reset" onclick="return confirm('<%:确定清空升级历史？%>')"><%:清空升级历史%></button></form>
+	</div>
+</fieldset>
+
+<fieldset class="cbi-section">
+	<legend><%:升级日志%></legend>
+	<div class="cbi-section-node">
+		<pre><%= data.logtail %></pre>
+	</div>
+</fieldset>
+
+<%+footer%>
+VIEW
+echo "[OK] LuCI 视图已创建"
+
+# 4. 刷新 LuCI
 /etc/init.d/uhttpd restart 2>/dev/null
 echo "[完成] 打开 LuCI：服务 -> Passwall 升级"

@@ -1,6 +1,6 @@
 # Passwall 升级工具 (passwall-upgrade-tool)
 
-OpenWrt / iStoreOS 下 Passwall 的一键升级与管理工具。不需要记命令，在 LuCI 图形界面点按钮即可完成升级。
+OpenWrt / iStoreOS 下 Passwall 的一键升级与管理工具。页面完全嵌入 LuCI 框架（带主题样式和侧边栏），不需要记命令，在图形界面点按钮即可完成升级。
 
 ## 功能
 
