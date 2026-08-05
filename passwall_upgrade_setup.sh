@@ -83,6 +83,11 @@ delete_all_backups() {
   echo "已删除全部备份（共 $n 份）"
 }
 
+clear_history() {
+  : > /etc/passwall_upgrade_history
+  echo "升级历史已清空"
+}
+
 do_upgrade() {
   local target="$1" tag tagmain cur old new
   touch "$MARK"
@@ -146,6 +151,7 @@ case "${1:-upgrade}" in
   restore)     restore_backup "$2" ;;
   delete)      delete_backup "$2" ;;
   clear)       delete_all_backups ;;
+  clearhist)   clear_history ;;
   *)           do_upgrade ;;
 esac
 SCR
@@ -206,6 +212,8 @@ function index_action()
 		end
 	elseif http.formvalue("do") == "clear" then
 		msg = run("/usr/bin/passwall_upgrade.sh clear 2>&1")
+	elseif http.formvalue("do") == "clearhist" then
+		msg = run("/usr/bin/passwall_upgrade.sh clearhist 2>&1")
 	end
 
 	local running = run("test -f /tmp/passwall_upgrade_running && echo 1 || echo 0"):gsub("%s+$", "")
@@ -285,6 +293,7 @@ function index_action()
 
 	http.write("<h4>升级历史</h4>")
 	http.write("<pre>" .. hist .. "</pre>")
+	http.write("<form method='post'><input type='hidden' name='do' value='clearhist'><button type='submit' style='color:#c00' onclick='return confirm(\"确定清空升级历史？\")'>清空升级历史</button></form>")
 
 	http.write("<h4>升级日志</h4>")
 	http.write("<pre>" .. logtail .. "</pre>")
