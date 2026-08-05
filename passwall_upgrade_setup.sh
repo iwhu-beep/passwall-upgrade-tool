@@ -88,6 +88,10 @@ clear_history() {
   echo "升级历史已清空"
 }
 
+versions() {
+  curl -s -A "Mozilla/5.0" --connect-timeout 10 "https://api.github.com/repos/Openwrt-Passwall/openwrt-passwall/tags?per_page=100" | grep -o '"name":"[^"]*"' | cut -d'"' -f4
+}
+
 do_upgrade() {
   local target="$1" tag tagmain cur old new
   touch "$MARK"
@@ -143,6 +147,7 @@ case "${1:-upgrade}" in
   delete)      delete_backup "$2" ;;
   clear)       delete_all_backups ;;
   clearhist)   clear_history ;;
+  versions)    versions ;;
   *)           do_upgrade ;;
 esac
 SCR
@@ -217,6 +222,10 @@ function index_action()
 	local data = {}
 	data.running = run("test -f /tmp/passwall_upgrade_running && echo 1 || echo 0"):gsub("%s+$", "")
 	data.ver = run("opkg info luci-app-passwall 2>/dev/null | grep -m1 '^Version' | awk '{print $2}'"):gsub("%s+$", "")
+	data.vers = {}
+	for line in run("/usr/bin/passwall_upgrade.sh versions 2>/dev/null"):gmatch("[^\n]+") do
+		data.vers[#data.vers + 1] = line
+	end
 	data.hist = run("tail -n 10 /etc/passwall_upgrade_history 2>/dev/null")
 	data.logtail = run("tail -n 60 /tmp/passwall_upgrade.log 2>/dev/null")
 	data.mirror = run(". /etc/passwall_upgrade.conf 2>/dev/null; echo \"$MIRROR\""):gsub("%s+$", "")
@@ -289,7 +298,12 @@ window.setTimeout(function() {
 						</form>
 						<form method="post" class="inline">
 							<input type="hidden" name="do" value="upgrade_ver" />
-							<input type="text" name="version" value="" placeholder="如 26.7.1" class="cbi-input-text" style="width:9em" />
+							<select name="version" class="cbi-input-select" style="width:9em">
+								<option value=""><%:选择版本…%></option>
+								<% for _, v in ipairs(data.vers) do %>
+								<option value="<%= v %>"><%= v %></option>
+								<% end %>
+							</select>
 							<button type="submit" class="cbi-button cbi-button-apply"><%:安装指定版本%></button>
 						</form>
 					</div>
