@@ -178,11 +178,11 @@ function index_action()
 	local msg = ""
 
 	if http.formvalue("do") == "upgrade" then
-		run("test -f /tmp/passwall_upgrade_running || (nohup /usr/bin/passwall_upgrade.sh upgrade >/dev/null 2>&1 &)")
+		run("test -f /tmp/passwall_upgrade_running || (touch /tmp/passwall_upgrade_running; nohup /usr/bin/passwall_upgrade.sh upgrade >/dev/null 2>&1 &)")
 	elseif http.formvalue("do") == "upgrade_ver" then
 		local ver = http.formvalue("version") or ""
 		if ver:match("^[%d%.%-]+$") then
-			run("test -f /tmp/passwall_upgrade_running || (nohup /usr/bin/passwall_upgrade.sh upgrade '" .. ver .. "' >/dev/null 2>&1 &)")
+			run("test -f /tmp/passwall_upgrade_running || (touch /tmp/passwall_upgrade_running; nohup /usr/bin/passwall_upgrade.sh upgrade '" .. ver .. "' >/dev/null 2>&1 &)")
 		end
 	elseif http.formvalue("do") == "restart" then
 		run("/etc/init.d/passwall restart >/tmp/pw_svc.log 2>&1")
@@ -241,14 +241,23 @@ function index_action()
 
 	local refresh = ""
 	if running == "1" then
-		refresh = "<meta http-equiv='refresh' content='3'>"
+		local uri = http.getenv("REQUEST_URI") or ""
+		if uri ~= "" then
+			local sep = uri:find("?") and "&" or "?"
+			refresh = "<meta http-equiv='refresh' content='3;url=" .. uri .. sep .. "t=" .. os.time() .. "'>"
+		else
+			refresh = "<meta http-equiv='refresh' content='3'>"
+		end
 	end
 
 	local function sel(v, o)
 		if v == o then return " selected" else return "" end
 	end
 
-	http.prepare_content("text/html; charset=utf-8")
+	http.header("Content-Type", "text/html; charset=utf-8")
+	http.header("Cache-Control", "no-store, no-cache, must-revalidate")
+	http.header("Pragma", "no-cache")
+	http.write_header()
 	http.write("<html><head><meta charset='utf-8'>" .. refresh .. "<title>Passwall 升级</title>")
 	http.write("<style>body{font-family:sans-serif;max-width:900px;margin:0 auto;padding:16px}button,input,select{font-size:15px;padding:8px 14px;margin:2px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}pre{background:#f5f5f5;padding:10px;overflow:auto;white-space:pre-wrap}</style></head><body>")
 	http.write("<h2>Passwall 升级工具</h2>")
