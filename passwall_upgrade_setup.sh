@@ -249,9 +249,11 @@ window.setTimeout(function() {
 </script>
 <style type="text/css">
 .pw-card { margin-bottom: 14px; }
-.pw-ver { font-size: 22px; font-weight: bold; margin: 4px 0; }
+.pw-ver { font-size: 18px; font-weight: bold; }
 .pw-msg { margin-bottom: 12px; }
-.pw-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.pw-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pw-row form { display: inline; margin: 0; }
+.pw-hint { color: #888; font-size: 12px; }
 .pw-pre { max-height: 300px; overflow: auto; white-space: pre-wrap; background: #f7f7f7; padding: 10px; border: 1px solid #ddd; border-radius: 3px; }
 </style>
 
@@ -264,26 +266,48 @@ window.setTimeout(function() {
 <fieldset class="cbi-section pw-card">
 	<legend><%:状态与升级%></legend>
 	<div class="cbi-section-node">
-		<p class="pw-ver"><%= data.ver %></p>
-		<% if data.running == "1" then %>
-		<div class="pw-row"><span class="label label-warning"><%:正在升级中，页面每 3 秒自动刷新…%></span></div>
-		<% else %>
-		<div class="pw-row">
-			<form method="post" class="inline">
-				<input type="hidden" name="do" value="upgrade" />
-				<button type="submit" class="cbi-button cbi-button-apply"><%:立即升级到最新版%></button>
-			</form>
-			<form method="post" class="inline">
-				<input type="hidden" name="do" value="upgrade_ver" />
-				<input type="text" name="version" value="" placeholder="如 26.7.1" class="cbi-input-text" style="width:9em" />
-				<button type="submit" class="cbi-button cbi-button-apply"><%:安装指定版本%></button>
-			</form>
+		<div class="cbi-row">
+			<div class="cbi-value">
+				<label class="cbi-value-title"><%:当前版本%></label>
+				<div class="cbi-value-field">
+					<span class="pw-ver"><%= data.ver %></span>
+					<% if data.running == "1" then %>
+					<span class="label label-warning"><%:正在升级中，页面每 3 秒自动刷新…%></span>
+					<% end %>
+				</div>
+			</div>
 		</div>
-		<% end %>
-		<div class="pw-row">
-			<form method="post" class="inline"><input type="hidden" name="do" value="restart" /><button type="submit" class="cbi-button cbi-button-apply"><%:重启%></button></form>
-			<form method="post" class="inline"><input type="hidden" name="do" value="start" /><button type="submit" class="cbi-button cbi-button-apply"><%:启动%></button></form>
-			<form method="post" class="inline"><input type="hidden" name="do" value="stop" /><button type="submit" class="cbi-button cbi-button-reset"><%:停止%></button></form>
+		<div class="cbi-row">
+			<div class="cbi-value">
+				<label class="cbi-value-title"><%:升级操作%></label>
+				<div class="cbi-value-field">
+					<% if data.running ~= "1" then %>
+					<div class="pw-row">
+						<form method="post" class="inline">
+							<input type="hidden" name="do" value="upgrade" />
+							<button type="submit" class="cbi-button cbi-button-apply"><%:立即升级到最新版%></button>
+						</form>
+						<form method="post" class="inline">
+							<input type="hidden" name="do" value="upgrade_ver" />
+							<input type="text" name="version" value="" placeholder="如 26.7.1" class="cbi-input-text" style="width:9em" />
+							<button type="submit" class="cbi-button cbi-button-apply"><%:安装指定版本%></button>
+						</form>
+					</div>
+					<% end %>
+				</div>
+			</div>
+		</div>
+		<div class="cbi-row">
+			<div class="cbi-value">
+				<label class="cbi-value-title"><%:服务控制%></label>
+				<div class="cbi-value-field">
+					<div class="pw-row">
+						<form method="post" class="inline"><input type="hidden" name="do" value="restart" /><button type="submit" class="cbi-button cbi-button-apply"><%:重启%></button></form>
+						<form method="post" class="inline"><input type="hidden" name="do" value="start" /><button type="submit" class="cbi-button cbi-button-apply"><%:启动%></button></form>
+						<form method="post" class="inline"><input type="hidden" name="do" value="stop" /><button type="submit" class="cbi-button cbi-button-reset"><%:停止%></button></form>
+					</div>
+				</div>
+			</div>
 		</div>
 	</div>
 </fieldset>
@@ -291,24 +315,41 @@ window.setTimeout(function() {
 <fieldset class="cbi-section pw-card">
 	<legend><%:设置%></legend>
 	<div class="cbi-section-node">
-		<div class="pw-row">
-			<form method="post">
-				<input type="hidden" name="do" value="mirror" />
-				<select name="mirror" class="cbi-input-select">
-					<option value="" <% if data.mirror == "" then %>selected<% end %>><%:直连（失败自动切换镜像）%></option>
-					<option value="https://ghfast.top/" <% if data.mirror == "https://ghfast.top/" then %>selected<% end %>>ghfast.top</option>
-					<option value="https://ghproxy.net/" <% if data.mirror == "https://ghproxy.net/" then %>selected<% end %>>ghproxy.net</option>
-					<option value="https://gh-proxy.com/" <% if data.mirror == "https://gh-proxy.com/" then %>selected<% end %>>gh-proxy.com</option>
-				</select>
-				<button type="submit" class="cbi-button cbi-button-apply"><%:保存镜像%></button>
-			</form>
-			<form method="post">
-				<input type="hidden" name="do" value="cron" />
-				<input type="hidden" name="cron" value="<% if data.cronon == "1" then %>off<% else %>on<% end %>" />
-				<button type="submit" class="cbi-button cbi-button-action">
-					<% if data.cronon == "1" then %><%:关闭自动升级（每天凌晨 4 点）%><% else %><%:开启自动升级（每天凌晨 4 点）%><% end %>
-				</button>
-			</form>
+		<div class="cbi-row">
+			<div class="cbi-value">
+				<label class="cbi-value-title"><%:下载镜像%></label>
+				<div class="cbi-value-field">
+					<div class="pw-row">
+						<form method="post" class="inline">
+							<input type="hidden" name="do" value="mirror" />
+							<select name="mirror" class="cbi-input-select">
+								<option value="" <% if data.mirror == "" then %>selected<% end %>><%:直连（失败自动切换镜像）%></option>
+								<option value="https://ghfast.top/" <% if data.mirror == "https://ghfast.top/" then %>selected<% end %>>ghfast.top</option>
+								<option value="https://ghproxy.net/" <% if data.mirror == "https://ghproxy.net/" then %>selected<% end %>>ghproxy.net</option>
+								<option value="https://gh-proxy.com/" <% if data.mirror == "https://gh-proxy.com/" then %>selected<% end %>>gh-proxy.com</option>
+							</select>
+							<button type="submit" class="cbi-button cbi-button-apply"><%:保存镜像%></button>
+						</form>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div class="cbi-row">
+			<div class="cbi-value">
+				<label class="cbi-value-title"><%:自动升级%></label>
+				<div class="cbi-value-field">
+					<div class="pw-row">
+						<form method="post" class="inline">
+							<input type="hidden" name="do" value="cron" />
+							<input type="hidden" name="cron" value="<% if data.cronon == "1" then %>off<% else %>on<% end %>" />
+							<button type="submit" class="cbi-button cbi-button-action">
+								<% if data.cronon == "1" then %><%:关闭自动升级%><% else %><%:开启自动升级%><% end %>
+							</button>
+						</form>
+						<span class="pw-hint"><% if data.cronon == "1" then %><%:每天凌晨 4 点自动检查更新%><% else %><%:每天凌晨 4 点自动检查更新%><% end %></span>
+					</div>
+				</div>
+			</div>
 		</div>
 	</div>
 </fieldset>
