@@ -52,6 +52,29 @@ backup() {
   ls -1t "$dir"/passwall.conf.* 2>/dev/null | tail -n +6 | while read -r f2; do rm -f "$f2"; done
 }
 
+backups() {
+  for f in $(ls -1t /etc/passwall_backup/passwall.conf.* 2>/dev/null); do
+    echo "$(basename "$f")|$(du -h "$f" | awk '{print $1}')"
+  done
+}
+
+restore_backup() {
+  local f="$1"
+  case "$f" in */*|*..*) echo "非法文件名"; return 1 ;; esac
+  local src="/etc/passwall_backup/$f"
+  if [ ! -f "$src" ]; then echo "备份不存在：$f"; return 1; fi
+  cp "$src" /etc/config/passwall
+  /etc/init.d/passwall restart
+  echo "已恢复备份 $f 并重启 Passwall"
+}
+
+delete_backup() {
+  local f="$1"
+  case "$f" in */*|*..*) echo "非法文件名"; return 1 ;; esac
+  rm -f "/etc/passwall_backup/$f"
+  echo "已删除备份 $f"
+}
+
 do_upgrade() {
   local target="$1" tag tagmain cur old new
   touch "$MARK"
@@ -111,6 +134,9 @@ components() {
 case "${1:-upgrade}" in
   upgrade)     do_upgrade "$2" ;;
   components)  components ;;
+  backups)     backups ;;
+  restore)     restore_backup "$2" ;;
+  delete)      delete_backup "$2" ;;
   *)           do_upgrade ;;
 esac
 SCR
@@ -133,6 +159,7 @@ function index_action()
 	local http = require "luci.http"
 	local util = require "luci.util"
 	local function run(cmd) return util.exec(cmd) or "" end
+	local msg = ""
 
 	if http.formvalue("do") == "upgrade" then
 		run("test -f /tmp/passwall_upgrade_running || (nohup /usr/bin/passwall_upgrade.sh upgrade >/dev/null 2>&1 &)")
@@ -158,6 +185,16 @@ function index_action()
 		else
 			run("sed -i '/passwall_upgrade.sh/d' /etc/crontabs/root")
 		end
+	elseif http.formvalue("do") == "restore" then
+		local f = http.formvalue("file") or ""
+		if f:match("^[%w%.%-]+$") then
+			msg = run("/usr/bin/passwall_upgrade.sh restore '" .. f .. "' 2>&1")
+		end
+	elseif http.formvalue("do") == "delete" then
+		local f = http.formvalue("file") or ""
+		if f:match("^[%w%.%-]+$") then
+			msg = run("/usr/bin/passwall_upgrade.sh delete '" .. f .. "' 2>&1")
+		end
 	end
 
 	local running = run("test -f /tmp/passwall_upgrade_running && echo 1 || echo 0"):gsub("%s+$", "")
@@ -167,6 +204,14 @@ function index_action()
 	local logtail = run("tail -n 60 /tmp/passwall_upgrade.log 2>/dev/null")
 	local mirror = run(". /etc/passwall_upgrade.conf 2>/dev/null; echo \"$MIRROR\""):gsub("%s+$", "")
 	local cronon = run("grep -q 'passwall_upgrade.sh' /etc/crontabs/root 2>/dev/null && echo 1 || echo 0"):gsub("%s+$", "")
+	local bks = run("/usr/bin/passwall_upgrade.sh backups 2>/dev/null")
+	local brow = ""
+	for line in bks:gmatch("[^\n]+") do
+		local bn, bs = line:match("([^|]+)|([^|]*)")
+		brow = brow .. "<tr><td>" .. bn .. "</td><td>" .. (bs or "") .. "</td>"
+		brow = brow .. "<td><form method='post' style='display:inline'><input type='hidden' name='do' value='restore'><input type='hidden' name='file' value='" .. bn .. "'><button type='submit'>恢复</button></form>"
+		brow = brow .. "<form method='post' style='display:inline'><input type='hidden' name='do' value='delete'><input type='hidden' name='file' value='" .. bn .. "'><button type='submit' style='color:#c00'>删除</button></form></td></tr>"
+	end
 
 	local rows = ""
 	for line in comps:gmatch("[^\n]+") do
@@ -187,6 +232,9 @@ function index_action()
 	http.write("<html><head><meta charset='utf-8'>" .. refresh .. "<title>Passwall 升级</title>")
 	http.write("<style>body{font-family:sans-serif;max-width:900px;margin:0 auto;padding:16px}button,input,select{font-size:15px;padding:8px 14px;margin:2px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}pre{background:#f5f5f5;padding:10px;overflow:auto;white-space:pre-wrap}</style></head><body>")
 	http.write("<h2>Passwall 升级工具</h2>")
+	if msg ~= "" then
+		http.write("<p style='background:#e8f5e9;padding:8px'>" .. msg .. "</p>")
+	end
 	http.write("<h3>当前版本：<b>" .. ver .. "</b></h3>")
 
 	http.write("<h4>升级</h4>")
@@ -212,6 +260,13 @@ function index_action()
 	http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='restart'><button type='submit'>重启 Passwall</button></form>")
 	http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='start'><button type='submit'>启动</button></form>")
 	http.write("<form method='post' style='display:inline'><input type='hidden' name='do' value='stop'><button type='submit'>停止</button></form>")
+
+	http.write("<h4>配置备份</h4>")
+	if brow == "" then
+		http.write("<p>暂无备份。升级前会自动备份配置到 /etc/passwall_backup/</p>")
+	else
+		http.write("<table><tr><th>备份文件</th><th>大小</th><th>操作</th></tr>" .. brow .. "</table>")
+	end
 
 	http.write("<h4>核心组件版本</h4>")
 	http.write("<table><tr><th>组件</th><th>版本</th></tr>" .. rows .. "</table>")
